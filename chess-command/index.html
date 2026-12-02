@@ -85,6 +85,7 @@ body.medieval #over h2{font-family:Cinzel,Georgia,serif}
   </select>
   <button id="undo">Undo</button>
   <button id="view">Turn view</button>
+  <button id="labels" aria-pressed="false" title="Show a letter above each unit">Labels off</button>
   <button id="sound" aria-pressed="true">Sound on</button>
   <button id="newGame" class="primary">New battle</button>
 </header>
@@ -339,6 +340,20 @@ function king(T){const g=new THREE.Group(),y=.06,gold=M(C.gold,{metalness:.7,rou
   g.add(rod(V(.15,y+.3,-.06),V(.17,y+.82,-.1),.012,gold));g.add(sph(.032,M(T.acc),.17,y+.84,-.1));
   return g}
 
+/* ---------- unit letters (K Q R B N P) shown above each unit ---------- */
+let showLabels=false;try{showLabels=localStorage.getItem('ccLabels')==='1'}catch(e){}
+const labelMats={};
+function labelMat(t,c){const k=t+c;if(labelMats[k])return labelMats[k];
+  const cv=document.createElement('canvas');cv.width=cv.height=128;const g=cv.getContext('2d');
+  g.beginPath();g.arc(64,64,54,0,Math.PI*2);g.fillStyle=c==='w'?'#f4f1e6':'#1d2216';g.fill();
+  g.lineWidth=8;g.strokeStyle=c==='w'?'#1d2216':'#e8c45a';g.stroke();
+  g.fillStyle=c==='w'?'#1d2216':'#f4f1e6';g.font='bold 72px Inter,Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,64,68);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  return labelMats[k]=new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true})}
+function setLabels(on){showLabels=on;try{localStorage.setItem('ccLabels',on?'1':'0')}catch(e){}
+  const b=$('labels');b.setAttribute('aria-pressed',on);b.textContent=on?'Labels on':'Labels off';
+  for(const m of pieceGroup.children)if(m.userData.label)m.userData.label.visible=on}
+
 const BUILD={modern:{P:soldier,N:para,B:drone,R:tank,Q:jet,K:hq},medieval:{P:footman,N:knight,B:archer,R:trebuchet,Q:warlord,K:king}};
 function makePiece(p){
   const c=col(p),t=p.toUpperCase(),T=ARMY[armyKey].team[c];
@@ -348,7 +363,9 @@ function makePiece(p){
   model.traverse(o=>{if(o.isMesh)sh(o)});
   model.rotation.y=c==='w'?0:Math.PI;
   const root=new THREE.Group();root.add(model);
-  root.userData={p,t,c,model,...model.userData};
+  const top=new THREE.Box3().setFromObject(model).max.y;
+  const label=new THREE.Sprite(labelMat(t,c));label.scale.set(.36,.36,1);label.position.set(0,top+.32,0);label.renderOrder=10;label.visible=showLabels;root.add(label);
+  root.userData={p,t,c,model,label,...model.userData};
   return root;
 }
 
@@ -696,7 +713,7 @@ function onSquare(sq){
 function newGame(){if(busy)return;human=$('side').value;state=newState();history=[];over=false;selected=-1;selMoves=[];lastMove=null;$('over').classList.remove('show');sync();spinTo(human==='w'?0:Math.PI);afterMove()}
 function undo(){if(busy||!history.length)return;do{state=history.pop()}while(history.length&&state.turn!==human);over=false;$('over').classList.remove('show');selected=-1;selMoves=[];lastMove=null;sync();afterMove()}
 function setArmy(k){if(busy||k===armyKey)return;armyKey=k;document.body.className=k;$('armyModern').setAttribute('aria-pressed',k==='modern');$('armyMedieval').setAttribute('aria-pressed',k==='medieval');$('sub').textContent=ARMY[k].sub+' · prototype';buildWorld();sync();redrawMarks();buildGuide()}
-function buildGuide(){const A=ARMY[armyKey];$('guideTable').innerHTML='KQRBNP'.split('').map(t=>`<tr><td>${GLYPH[t]}</td><td><b>${A.names[t]}</b><span>${MOVES[t]}</span></td></tr>`).join('')}
+function buildGuide(){const A=ARMY[armyKey];$('guideTable').innerHTML='KQRBNP'.split('').map(t=>`<tr><td>${GLYPH[t]} ${t}</td><td><b>${A.names[t]}</b><span>${MOVES[t]}</span></td></tr>`).join('')}
 
 /* ================= CAMERA AND INPUT ================= */
 const orb={th:.9,ph:.35,base:12.4,zoom:1};
@@ -720,6 +737,7 @@ $('weather').onchange=e=>{wMode=e.target.value;if(wMode!=='auto')setWeather(wMod
 $('level').onchange=e=>{level=+e.target.value};
 $('side').onchange=()=>newGame();
 $('newGame').onclick=newGame;$('overNew').onclick=newGame;$('overClose').onclick=()=>$('over').classList.remove('show');
+$('labels').onclick=()=>setLabels(!showLabels);setLabels(showLabels);
 $('undo').onclick=undo;$('view').onclick=()=>spinTo(orb.th+Math.PI);
 $('sound').onclick=e=>{audio();muted=!muted;e.target.setAttribute('aria-pressed',!muted);e.target.textContent=muted?'Sound off':'Sound on'};
 
